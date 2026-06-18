@@ -4,7 +4,9 @@ import Login from './pages/Login';
 import Dashboard from './components/Dashboard';
 import Analytics from './pages/Analytics';
 import Search from './pages/Search';
-import { ThemeProvider, createTheme } from '@mui/material/styles';
+import AdminPanel from './pages/AdminPanel';
+import Calls from './pages/Calls';
+import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
 import Button from '@mui/material/Button';
 import Box from '@mui/material/Box';
@@ -18,34 +20,21 @@ import BarChartIcon from '@mui/icons-material/BarChart';
 import SearchIcon from '@mui/icons-material/Search';
 import LogoutIcon from '@mui/icons-material/Logout';
 import DescriptionIcon from '@mui/icons-material/Description';
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
+import PhoneIcon from '@mui/icons-material/Phone';
+import theme from './theme';
 
-const theme = createTheme({
-    palette: {
-        primary: {
-            main: '#1565c0',
-            light: '#5e92f3',
-            dark: '#003c8f',
-        },
-        secondary: {
-            main: '#0d47a1',
-        },
-        background: {
-            default: '#f0f4f8',
-        },
-    },
-    typography: {
-        fontFamily: '"Inter", "Roboto", "Helvetica Neue", Arial, sans-serif',
-    },
-    shape: {
-        borderRadius: 12,
-    },
-});
-
-const navItems = [
-    { key: 'dashboard', label: 'Dashboard', icon: <DashboardIcon fontSize="small" /> },
-    { key: 'analytics', label: 'Analytics', icon: <BarChartIcon fontSize="small" /> },
-    { key: 'search', label: 'Search', icon: <SearchIcon fontSize="small" /> },
+const allNavItems = [
+    { key: 'dashboard', label: 'Dashboard', icon: <DashboardIcon fontSize="small" />, roles: ['admin', 'caller', 'bidder'] },
+    { key: 'analytics', label: 'Analytics', icon: <BarChartIcon fontSize="small" />, roles: ['admin', 'bidder'] },
+    { key: 'search', label: 'Search', icon: <SearchIcon fontSize="small" />, roles: ['admin', 'caller'] },
+    { key: 'calls', label: 'Calls', icon: <PhoneIcon fontSize="small" />, roles: ['admin', 'caller'] },
+    { key: 'admin', label: 'Admin', icon: <AdminPanelSettingsIcon fontSize="small" />, roles: ['admin'] },
 ];
+
+function getNavItems(role) {
+    return allNavItems.filter(item => item.roles.includes(role || 'bidder'));
+}
 
 function App() {
     const getInitial = (key, fallback) => {
@@ -63,9 +52,20 @@ function App() {
     const [mainPage, setMainPage] = React.useState(() => getInitial('mainPage', 'dashboard'));
     const [resumeCount, setResumeCount] = React.useState(0);
 
+    const role = user?.role || 'bidder';
+    const navItems = getNavItems(role);
+
     React.useEffect(() => { localStorage.setItem('step', step); }, [step]);
     React.useEffect(() => { localStorage.setItem('mainPage', mainPage); }, [mainPage]);
     React.useEffect(() => { localStorage.setItem('user', user ? JSON.stringify(user) : ''); }, [user]);
+
+    // Reset mainPage if not in allowed items after role change
+    React.useEffect(() => {
+        const allowedKeys = navItems.map(i => i.key);
+        if (!allowedKeys.includes(mainPage)) {
+            setMainPage('dashboard');
+        }
+    }, [role, navItems, mainPage]);
 
     const handleLogout = () => {
         setUser(null);
@@ -73,6 +73,7 @@ function App() {
         localStorage.removeItem('user');
         localStorage.removeItem('step');
         localStorage.removeItem('mainPage');
+        localStorage.removeItem('token');
     };
 
     return (
@@ -81,7 +82,12 @@ function App() {
             <Box sx={{ minHeight: '100vh', background: 'linear-gradient(160deg, #e8edf5 0%, #d6e0f0 40%, #c9d6e8 100%)' }}>
                 {step === 'login' && (
                     <Login
-                        onLogin={data => { setUser(data.user); setStep('dashboard'); setMainPage('dashboard'); }}
+                        onLogin={data => {
+                            localStorage.setItem('token', data.token);
+                            setUser(data.user);
+                            setStep('dashboard');
+                            setMainPage('dashboard');
+                        }}
                         onGoRegister={() => setStep('register')}
                     />
                 )}
@@ -159,10 +165,10 @@ function App() {
                                             fontWeight: 700,
                                         }}
                                     >
-                                        {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                                        {user.email ? user.email.charAt(0).toUpperCase() : 'U'}
                                     </Avatar>
                                     <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.85)', fontWeight: 500, display: { xs: 'none', md: 'block' } }}>
-                                        {user.name || 'User'}
+                                        {user.email || 'User'}
                                     </Typography>
                                     <IconButton
                                         onClick={handleLogout}
@@ -183,10 +189,16 @@ function App() {
                                 <Dashboard user={user} onResumeGenerated={() => setResumeCount(c => c + 1)} />
                             )}
                             {mainPage === 'analytics' && (
-                                <Analytics resumeCount={resumeCount} />
+                                <Analytics resumeCount={resumeCount} user={user} />
                             )}
                             {mainPage === 'search' && (
                                 <Search user={user} />
+                            )}
+                            {mainPage === 'admin' && role === 'admin' && (
+                                <AdminPanel />
+                            )}
+                            {mainPage === 'calls' && (role === 'caller' || role === 'admin') && (
+                                <Calls user={user} />
                             )}
                         </Box>
                     </>

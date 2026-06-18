@@ -2,10 +2,16 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGri
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
 
-const ResumeChart = ({ data }) => (
+const labels = {
+    daily: 'Daily Resume Generation',
+    weekly: 'Weekly Resume Generation',
+    monthly: 'Monthly Resume Generation',
+};
+
+const ResumeChart = ({ data, granularity = 'daily' }) => (
     <Box>
         <Typography variant="subtitle1" sx={{ mb: 2, fontWeight: 600, color: '#455a64' }}>
-            Resume Generation Over Time
+            {labels[granularity] || 'Resume Generation Over Time'}
         </Typography>
         <div style={{ width: '100%', height: 320 }}>
             <ResponsiveContainer>
@@ -25,6 +31,8 @@ const ResumeChart = ({ data }) => (
                     />
                     <YAxis
                         allowDecimals={false}
+                        domain={granularity === 'daily' ? [0, 200] : [0, 'auto']}
+                        ticks={granularity === 'daily' ? [0, 100, 200] : undefined}
                         tick={{ fill: '#78909c', fontSize: 12 }}
                         axisLine={{ stroke: '#eceff1' }}
                         tickLine={false}

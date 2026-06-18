@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
+import { searchResumes } from '../api/resume.api';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Paper from '@mui/material/Paper';
@@ -14,26 +14,31 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
-
-const API_URL = 'http://localhost:5000/api';
+import PersonIcon from '@mui/icons-material/Person';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import CheckIcon from '@mui/icons-material/Check';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 
 const Search = ({ user }) => {
-    const userId = user.id;
     const [keyword, setKeyword] = useState('');
     const [resumes, setResumes] = useState([]);
     const [loading, setLoading] = useState(false);
     const [page, setPage] = useState(1);
     const [pages, setPages] = useState(1);
     const [total, setTotal] = useState(0);
+    const [copiedId, setCopiedId] = useState(null);
+
+    const handleCopy = (text, id) => {
+        navigator.clipboard.writeText(text);
+        setCopiedId(id);
+        setTimeout(() => setCopiedId(null), 1500);
+    };
 
     useEffect(() => {
-        if (!userId) return;
         setLoading(true);
-        axios.get(`${API_URL}/resume/search`, {
-            params: { userId, keyword, page }
-        })
-            .then(res => {
-                const data = res.data || {};
+        searchResumes(keyword, page)
+            .then(data => {
                 setResumes(data.resumes || []);
                 setTotal(data.total || 0);
                 setPages(data.pages || 1);
@@ -44,7 +49,7 @@ const Search = ({ user }) => {
                 setPages(1);
             })
             .finally(() => setLoading(false));
-    }, [userId, keyword, page]);
+    }, [keyword, page]);
 
     return (
         <Box sx={{ p: 4, maxWidth: 1000, mx: 'auto' }}>
@@ -154,9 +159,17 @@ const Search = ({ user }) => {
                         >
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
                                 <PictureAsPdfIcon sx={{ color: '#ef5350', fontSize: 22 }} />
-                                <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#263238', fontSize: '0.95rem' }}>
-                                    Resume-{resume.jobUrl}.pdf
+                                <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#263238', fontSize: '0.95rem', flex: 1 }}>
+                                    {resume.profile?.name || 'Unknown'} - {resume.jobUrl || 'No URL'}
                                 </Typography>
+                                {resume.profile && (
+                                    <Chip
+                                        icon={<PersonIcon />}
+                                        label={resume.profile.name || resume.profile.email}
+                                        size="small"
+                                        sx={{ fontWeight: 500, background: '#e3f2fd', color: '#1565c0' }}
+                                    />
+                                )}
                             </Box>
 
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
@@ -183,28 +196,77 @@ const Search = ({ user }) => {
                             )}
 
                             {resume.jobDesc && (
-                                <Typography
-                                    variant="body2"
-                                    component="pre"
-                                    sx={{
-                                        color: '#78909c',
-                                        fontSize: '0.82rem',
-                                        mt: 1,
-                                        p: 1.5,
-                                        background: '#f8fafc',
-                                        borderRadius: 1.5,
-                                        border: '1px solid #eceff1',
-                                        whiteSpace: 'pre-wrap',
-                                        wordBreak: 'break-word',
-                                        fontFamily: 'inherit',
-                                        userSelect: 'text',
-                                        cursor: 'text',
-                                        maxHeight: 200,
-                                        overflowY: 'auto',
-                                    }}
-                                >
-                                    {resume.jobDesc}
-                                </Typography>
+                                <Box sx={{ mt: 1 }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
+                                        <Typography variant="caption" sx={{ fontWeight: 600, color: '#546e7a' }}>
+                                            Job Description
+                                        </Typography>
+                                        <Tooltip title={copiedId === `jd-${resume._id}` ? 'Copied!' : 'Copy'}>
+                                            <IconButton size="small" onClick={() => handleCopy(resume.jobDesc, `jd-${resume._id}`)}
+                                                sx={{ color: copiedId === `jd-${resume._id}` ? '#2e7d32' : '#90a4ae', p: 0.3 }}>
+                                                {copiedId === `jd-${resume._id}` ? <CheckIcon sx={{ fontSize: 14 }} /> : <ContentCopyIcon sx={{ fontSize: 14 }} />}
+                                            </IconButton>
+                                        </Tooltip>
+                                    </Box>
+                                    <Typography
+                                        variant="body2"
+                                        component="pre"
+                                        sx={{
+                                            color: '#78909c',
+                                            fontSize: '0.82rem',
+                                            p: 1.5,
+                                            background: '#f8fafc',
+                                            borderRadius: 1.5,
+                                            border: '1px solid #eceff1',
+                                            whiteSpace: 'pre-wrap',
+                                            wordBreak: 'break-word',
+                                            fontFamily: 'inherit',
+                                            userSelect: 'text',
+                                            cursor: 'text',
+                                            maxHeight: 200,
+                                            overflowY: 'auto',
+                                        }}
+                                    >
+                                        {resume.jobDesc}
+                                    </Typography>
+                                </Box>
+                            )}
+
+                            {resume.resumeText && (
+                                <Box sx={{ mt: 1.5 }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
+                                        <Typography variant="caption" sx={{ fontWeight: 600, color: '#1565c0' }}>
+                                            Resume Text
+                                        </Typography>
+                                        <Tooltip title={copiedId === `rt-${resume._id}` ? 'Copied!' : 'Copy'}>
+                                            <IconButton size="small" onClick={() => handleCopy(resume.resumeText.replace(/<<|>>/g, ''), `rt-${resume._id}`)}
+                                                sx={{ color: copiedId === `rt-${resume._id}` ? '#2e7d32' : '#90a4ae', p: 0.3 }}>
+                                                {copiedId === `rt-${resume._id}` ? <CheckIcon sx={{ fontSize: 14 }} /> : <ContentCopyIcon sx={{ fontSize: 14 }} />}
+                                            </IconButton>
+                                        </Tooltip>
+                                    </Box>
+                                    <Typography
+                                        variant="body2"
+                                        component="pre"
+                                        sx={{
+                                            color: '#455a64',
+                                            fontSize: '0.82rem',
+                                            p: 1.5,
+                                            background: '#f1f8ff',
+                                            borderRadius: 1.5,
+                                            border: '1px solid #bbdefb',
+                                            whiteSpace: 'pre-wrap',
+                                            wordBreak: 'break-word',
+                                            fontFamily: 'inherit',
+                                            userSelect: 'text',
+                                            cursor: 'text',
+                                            maxHeight: 300,
+                                            overflowY: 'auto',
+                                        }}
+                                    >
+                                        {resume.resumeText.replace(/<<|>>/g, '')}
+                                    </Typography>
+                                </Box>
                             )}
                         </Paper>
                     ))}

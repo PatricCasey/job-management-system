@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import { login } from '../api/auth.api';
 import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
 import Button from '@mui/material/Button';
@@ -23,8 +23,8 @@ const Login = ({ onLogin, onGoRegister }) => {
         setLoading(true);
         setError('');
         try {
-            const res = await axios.post('http://localhost:5000/api/auth/login', { email, password });
-            onLogin(res.data);
+            const data = await login(email, password);
+            onLogin(data);
         } catch (err) {
             setError(err.response?.data?.error || 'Login failed');
         }

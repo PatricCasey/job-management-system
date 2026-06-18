@@ -1,5 +1,6 @@
-import { useState, useRef } from 'react';
-import { generateResume } from '../apiResume';
+import { useState, useRef, useEffect } from 'react';
+import { generateResume, getMyProfiles } from '../api/resume.api';
+import { listProfiles } from '../api/admin.api';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
@@ -12,12 +13,14 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import Chip from '@mui/material/Chip';
 import InputAdornment from '@mui/material/InputAdornment';
+import MenuItem from '@mui/material/MenuItem';
 import LinkIcon from '@mui/icons-material/Link';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import GavelIcon from '@mui/icons-material/Gavel';
+import PersonIcon from '@mui/icons-material/Person';
 
 const Dashboard = ({ user, onResumeGenerated }) => {
     const [jobUrl, setJobUrl] = useState('');
@@ -29,8 +32,34 @@ const Dashboard = ({ user, onResumeGenerated }) => {
     const [pdfUrl, setPdfUrl] = useState(null);
     const [clearanceDialog, setClearanceDialog] = useState(false);
     const [clearanceWords, setClearanceWords] = useState([]);
+    const [profiles, setProfiles] = useState([]);
+    const [selectedProfileId, setSelectedProfileId] = useState('');
     const match = jobUrl.match(/jk=([^&]+)/);
     const jkValue = match ? match[1] : jobUrl;
+
+    const isCaller = user.role === 'caller';
+    const isAdmin = user.role === 'admin';
+    const isBidder = user.role === 'bidder';
+
+    useEffect(() => {
+        if (isAdmin) {
+            // Admin sees all profiles
+            listProfiles()
+                .then(data => {
+                    setProfiles(data);
+                    if (data.length > 0) setSelectedProfileId(data[0]._id);
+                })
+                .catch(() => setProfiles([]));
+        } else {
+            // Bidder and caller use their assigned profiles
+            getMyProfiles()
+                .then(data => {
+                    setProfiles(data);
+                    if (data.length > 0) setSelectedProfileId(data[0]._id);
+                })
+                .catch(() => setProfiles([]));
+        }
+    }, [isCaller, isAdmin, isBidder]);
 
     const handleGenerate = async () => {
         if (callInProgress.current) return;
@@ -46,19 +75,26 @@ const Dashboard = ({ user, onResumeGenerated }) => {
             return;
         }
 
+        if (!selectedProfileId) {
+            setError(isBidder ? 'No profile assigned. Contact your admin.' : 'Please select a profile');
+            return;
+        }
+
         callInProgress.current = true;
         setLoading(true);
         setError('');
         setResume('');
         try {
-            const pdfBlob = await generateResume(user.id, jobUrl, jobDesc);
+            const pdfBlob = await generateResume(selectedProfileId, jobUrl, jobDesc);
             setResume('Resume generated!');
             if (onResumeGenerated) onResumeGenerated();
             const url = window.URL.createObjectURL(new Blob([pdfBlob], { type: 'application/pdf' }));
             setPdfUrl(url);
+            const selectedProfile = profiles.find(p => p._id === selectedProfileId);
+            const fileName = selectedProfile ? selectedProfile.name : 'resume';
             const link = document.createElement('a');
             link.href = url;
-            link.setAttribute('download', `${user.name}-${jkValue}.pdf`);
+            link.setAttribute('download', `${fileName}-${jkValue}.pdf`);
             document.body.appendChild(link);
             link.click();
             link.parentNode.removeChild(link);
@@ -70,6 +106,8 @@ const Dashboard = ({ user, onResumeGenerated }) => {
             callInProgress.current = false;
         }
     };
+
+    const showProfileSelector = (isCaller || isAdmin) && profiles.length > 0;
 
     return (
         <>
@@ -145,6 +183,53 @@ const Dashboard = ({ user, onResumeGenerated }) => {
                             Job Details
                         </Typography>
                     </Box>
+
+                    {showProfileSelector && (
+                        <TextField
+                            select
+                            label="Select Profile"
+                            value={selectedProfileId}
+                            onChange={e => setSelectedProfileId(e.target.value)}
+                            fullWidth
+                            size="small"
+                            InputProps={{
+                                startAdornment: (
+                                    <InputAdornment position="start">
+                                        <PersonIcon sx={{ color: '#90a4ae', fontSize: 20 }} />
+                                    </InputAdornment>
+                                ),
+                            }}
+                            sx={{
+                                mb: 2,
+                                '& .MuiOutlinedInput-root': {
+                                    background: '#f8fafc',
+                                    borderRadius: 2,
+                                    '&:hover fieldset': { borderColor: '#90caf9' },
+                                    '&.Mui-focused fieldset': { borderColor: '#1565c0' },
+                                },
+                            }}
+                        >
+                            {profiles.map(p => (
+                                <MenuItem key={p._id} value={p._id}>{p.name} ({p.email})</MenuItem>
+                            ))}
+                        </TextField>
+                    )}
+
+                    {isBidder && profiles.length > 0 && (
+                        <Paper elevation={0} sx={{ p: 1.5, mb: 2, background: '#e3f2fd', borderRadius: 2, border: '1px solid #bbdefb' }}>
+                            <Typography variant="body2" sx={{ color: '#1565c0', fontWeight: 600, fontSize: '0.85rem' }}>
+                                Profile: {profiles[0].name}
+                            </Typography>
+                        </Paper>
+                    )}
+
+                    {isBidder && profiles.length === 0 && (
+                        <Paper elevation={0} sx={{ p: 1.5, mb: 2, background: '#fff3e0', borderRadius: 2, border: '1px solid #ffe0b2' }}>
+                            <Typography variant="body2" sx={{ color: '#e65100', fontWeight: 500, fontSize: '0.85rem' }}>
+                                No profile assigned. Contact your admin.
+                            </Typography>
+                        </Paper>
+                    )}
 
                     <TextField
                         label="Job URL"
